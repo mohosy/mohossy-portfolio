@@ -56,7 +56,7 @@ export function SimpleCountdown() {
       role="timer"
       aria-label={clock ? `Day ${clock.day}` : "Countdown"}
     >
-      <div className="font-mono text-[min(8.4vw,3rem)] font-bold tabular-nums leading-none tracking-[-0.02em]">
+      <div className="font-mono text-[min(5.6vw,2rem)] font-bold tabular-nums leading-none tracking-[-0.02em]">
         {clock
           ? `${clock.day}:${time}`.split("").map((ch, i, all) => <Roll key={all.length - 1 - i} ch={ch} />)
           : ""}
