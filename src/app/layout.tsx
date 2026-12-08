@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Analytics } from "@vercel/analytics/react";
+import { VisitTracker } from "@/components/visit-tracker";
 import { IBM_Plex_Mono, Plus_Jakarta_Sans, Syne } from "next/font/google";
 import "./globals.css";
 
@@ -98,6 +99,7 @@ export default function RootLayout({
         </a>
         {children}
         <Analytics />
+        <VisitTracker />
       </body>
     </html>
   );

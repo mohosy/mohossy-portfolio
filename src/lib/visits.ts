@@ -1,0 +1,64 @@
+// Unique-visitor counting for mohossy.com/admin (Upstash Redis, free plan, REST API: no extra package).
+// Each visitor = a hash of IP + browser (never stored raw). One HyperLogLog per UTC hour and one per LA calendar day;
+// PFCOUNT over several keys = unique visitors across that whole range.
+import { createHash } from "crypto";
+
+const URL_ = process.env.KV_REST_API_URL ?? process.env.UPSTASH_REDIS_REST_URL;
+const TOKEN = process.env.KV_REST_API_TOKEN ?? process.env.UPSTASH_REDIS_REST_TOKEN;
+export const configured = Boolean(URL_ && TOKEN);
+
+type Cmd = (string | number)[];
+export async function pipeline(cmds: Cmd[]): Promise<unknown[]> {
+  const r = await fetch(`${URL_}/pipeline`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json" },
+    body: JSON.stringify(cmds),
+    cache: "no-store",
+  });
+  if (!r.ok) throw new Error(`upstash ${r.status}`);
+  const j = (await r.json()) as { result?: unknown; error?: string }[];
+  return j.map((x) => x.result);
+}
+
+const p2 = (n: number) => String(n).padStart(2, "0");
+export const hourKey = (ms: number) => {
+  const d = new Date(ms);
+  return `v:h:${d.getUTCFullYear()}${p2(d.getUTCMonth() + 1)}${p2(d.getUTCDate())}${p2(d.getUTCHours())}`;
+};
+const laDate = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" });
+export const dayKey = (ms: number) => `v:d:${laDate.format(new Date(ms)).replaceAll("-", "")}`;
+
+export function visitorId(ip: string, ua: string) {
+  return createHash("sha256").update(`${TOKEN}|${ip}|${ua}`).digest("hex").slice(0, 20);
+}
+
+export async function recordVisit(ip: string, ua: string, now = Date.now()) {
+  const id = visitorId(ip, ua), h = hourKey(now), d = dayKey(now);
+  await pipeline([
+    ["PFADD", h, id], ["EXPIRE", h, 8 * 86400],
+    ["PFADD", d, id], ["EXPIRE", d, 100 * 86400],
+  ]);
+}
+
+export const RANGES = {
+  "24h": { label: "Past 24 hours", hours: 24 },
+  "3d": { label: "Past 3 days", hours: 72 },
+  "7d": { label: "Past 7 days", days: 7 },
+  "14d": { label: "Past 14 days", days: 14 },
+  "90d": { label: "Past 90 days", days: 90 },
+} as const;
+export type RangeId = keyof typeof RANGES;
+
+export type Point = { t: number; n: number };
+/** unique visitors over the range + one point per hour (24h, 3d) or per LA day (7d, 14d, 90d) */
+export async function stats(range: RangeId, now = Date.now()): Promise<{ total: number; points: Point[]; hourly: boolean }> {
+  const R = RANGES[range];
+  const hourly = "hours" in R;
+  const step = hourly ? 3600e3 : 86400e3;
+  const n = hourly ? R.hours : R.days;
+  const ts = Array.from({ length: n }, (_, i) => now - (n - 1 - i) * step);
+  const keys = ts.map(hourly ? hourKey : dayKey);
+  const res = await pipeline([["PFCOUNT", ...keys], ...keys.map((k) => ["PFCOUNT", k])]);
+  const num = (x: unknown) => Number(x) || 0;
+  return { total: num(res[0]), points: ts.map((t, i) => ({ t, n: num(res[i + 1]) })), hourly };
+}
