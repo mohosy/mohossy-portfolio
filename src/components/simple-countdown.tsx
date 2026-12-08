@@ -6,7 +6,7 @@ import { LAUNCHED_AT, TOTAL_SECONDS, dayClock } from "@/components/thousand-day-
 const pad = (n: number) => String(n).padStart(2, "0");
 
 // mohossy.com/countdown: only the countdown, made for a phone (his pick 4 of the options, 7 Dec 2026):
-// the time left in today top left, the day number heavy in the top right, the rest of the screen white.
+// the whole countdown on one line in the top left (day:hours:min:sec), the rest of the screen white.
 export function SimpleCountdown() {
   const [now, setNow] = useState<number | null>(null);
 
@@ -29,16 +29,12 @@ export function SimpleCountdown() {
 
   return (
     <div
-      className="flex min-h-[100svh] select-none items-start justify-between bg-white px-[6vw] pt-[calc(env(safe-area-inset-top)+7vw)] text-black"
+      className="min-h-[100svh] select-none bg-white px-[6vw] pt-[calc(env(safe-area-inset-top)+7vw)] text-black"
       role="timer"
       aria-label={clock ? `Day ${clock.day}` : "Countdown"}
     >
-      <div className="pt-[1.2vw] font-mono text-[min(5.6vw,1.6rem)] font-semibold tabular-nums leading-none">{time}</div>
-      <div
-        className="text-[min(19vw,7rem)] font-black leading-[0.8] tracking-[-0.06em]"
-        style={{ fontFamily: '"Helvetica Neue", Helvetica, Arial, sans-serif' }}
-      >
-        {clock ? clock.day : ""}
+      <div className="font-mono text-[min(8.4vw,3rem)] font-bold tabular-nums leading-none tracking-[-0.02em]">
+        {clock ? `${clock.day}:${time}` : ""}
       </div>
     </div>
   );
