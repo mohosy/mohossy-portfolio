@@ -1,10 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { cookies } from "next/headers";
+import { notFound, redirect } from "next/navigation";
 import { LiveNow } from "@/components/live-now";
-import { RANGES, adminOk, configured, stats, type Point, type RangeId } from "@/lib/visits";
+import { ADMIN_COOKIE, RANGES, adminOk, configured, stats, type Point, type RangeId } from "@/lib/visits";
 
-// Private dashboard: only opens with the secret link (?k=...). Only the key's SHA-256 is in the code (lib/visits).
+// Private dashboard. The secret link /admin?k=... remembers the device (cookie, via /admin/login); after that plain
+// /admin opens there. Everyone else gets 404. Only the key's SHA-256 is in the code (lib/visits).
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Admin", robots: { index: false, follow: false } };
@@ -59,8 +61,12 @@ function Chart({ points, hourly, range }: { points: Point[]; hourly: boolean; ra
 }
 
 export default async function Admin({ searchParams }: { searchParams: Promise<{ k?: string; r?: string }> }) {
-  const { k = "", r = "7d" } = await searchParams;
-  if (!adminOk(k)) notFound();
+  const { k, r = "7d" } = await searchParams;
+  if (k) {
+    if (!adminOk(k)) notFound();
+    redirect(`/admin/login?k=${encodeURIComponent(k)}&r=${encodeURIComponent(r)}`);
+  }
+  if (!adminOk((await cookies()).get(ADMIN_COOKIE)?.value ?? "")) notFound();
   const range: RangeId = r in RANGES ? (r as RangeId) : "7d";
 
   let data: Awaited<ReturnType<typeof stats>> | null = null;
@@ -75,14 +81,14 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
       <div className="mx-auto max-w-xl font-mono">
         <p className="text-[13px] uppercase tracking-[0.08em] text-black/50 dark:text-white/50">mohossy.com · unique visitors</p>
 
-        <LiveNow k={k} />
+        <LiveNow />
 
         <nav className="mt-8 flex flex-wrap gap-2">
           {(Object.keys(RANGES) as RangeId[]).map((id) => (
             <Link
               key={id}
               prefetch={false}
-              href={`/admin?k=${encodeURIComponent(k)}&r=${id}`}
+              href={`/admin?r=${id}`}
               className={`rounded-full border px-3 py-1.5 text-[13px] tabular-nums ${
                 id === range
                   ? "border-black bg-black !text-white dark:border-white dark:bg-white dark:!text-black"

@@ -1,20 +1,20 @@
 "use client";
 import { useEffect, useState } from "react";
 
-/** "● 3 on the site right now", refreshed every 10 s while the admin page is open */
-export function LiveNow({ k }: { k: string }) {
+/** "● 3 on the site right now", refreshed every 4 s while the admin page is open */
+export function LiveNow() {
   const [n, setN] = useState<number | null>(null);
   useEffect(() => {
     let stop = false;
     const load = () =>
-      fetch(`/api/live?k=${encodeURIComponent(k)}`, { cache: "no-store" })
+      fetch("/api/live", { cache: "no-store" })
         .then((r) => r.json())
         .then((j: { live: number | null }) => { if (!stop) setN(j.live); })
         .catch(() => {});
     load();
-    const t = setInterval(() => { if (document.visibilityState === "visible") load(); }, 10e3);
+    const t = setInterval(() => { if (document.visibilityState === "visible") load(); }, 4e3);
     return () => { stop = true; clearInterval(t); };
-  }, [k]);
+  }, []);
   return (
     <div className="mt-6 flex items-center gap-3 rounded-2xl border border-black/10 px-4 py-3 dark:border-white/15">
       <span className="relative flex h-2.5 w-2.5">

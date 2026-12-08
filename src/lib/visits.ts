@@ -31,6 +31,12 @@ export const dayKey = (ms: number) => `v:d:${laDate.format(new Date(ms)).replace
 
 export const ADMIN_KEY_SHA256 = "09246928977fe49953b7a9723723214b26d9b7248b29da12df1d9575f7f988f6";
 export const adminOk = (k: string) => createHash("sha256").update(k).digest("hex") === ADMIN_KEY_SHA256;
+export const ADMIN_COOKIE = "mo_admin";
+/** the key from the remember-me cookie in a request's Cookie header */
+export const cookieKey = (cookieHeader: string | null) => {
+  const m = (cookieHeader ?? "").match(new RegExp(`(?:^|;\\s*)${ADMIN_COOKIE}=([^;]*)`));
+  return m ? decodeURIComponent(m[1]) : "";
+};
 
 export function visitorId(device: string | null, ip: string, ua: string) {
   const src = device ? `d|${device}` : `n|${ip}|${ua}`;
