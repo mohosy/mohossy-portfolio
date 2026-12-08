@@ -9,11 +9,11 @@ const minecraft = localFont({
   display: "block",
 });
 
-const TOTAL_SECONDS = 1000 * 86_400;
+export const TOTAL_SECONDS = 1000 * 86_400;
 const STORAGE_KEY = "mohossy-count-started-at";
 // The real run started on Fri 23 Oct 2026 at 7:36:15 PM Los Angeles time. It's fixed here so every
 // phone and laptop counts from the same moment; set it to null to bring back the START button.
-const LAUNCHED_AT: number | null = Date.UTC(2026, 9, 24, 2, 36, 15);
+export const LAUNCHED_AT: number | null = Date.UTC(2026, 9, 24, 2, 36, 15);
 
 // "OCT 23, 2026" / "7:36 PM PDT" in Los Angeles time, the same on the server and every phone.
 const laDate = (ms: number) =>
@@ -113,7 +113,7 @@ function laMidnight(day: number) {
 // Wed 18 Jul 2029 = Day 1, Thu 19 Jul 2029 = Day 0 until the end at 7:36 PM. A day's last second
 // reads 1000:00:00:00, then it rolls to 999:23:59:59. Without a fixed start, days are 24 h blocks.
 const clockCache = new Map<number, { day: number; left: number }>();
-function dayClock(seconds: number) {
+export function dayClock(seconds: number) {
   if (seconds <= 0) return { day: 0, left: 0 };
   if (seconds >= TOTAL_SECONDS) return { day: TOTAL_SECONDS / 86_400, left: 0 };
   if (LAUNCHED_AT === null) return { day: Math.floor(seconds / 86_400) + 1, left: seconds % 86_400 };
