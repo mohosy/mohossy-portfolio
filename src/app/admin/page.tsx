@@ -62,13 +62,13 @@ function Chart({ points, hourly, range }: { points: Point[]; hourly: boolean; ra
 }
 
 export default async function Admin({ searchParams }: { searchParams: Promise<{ k?: string; r?: string }> }) {
-  const { k, r = "7d" } = await searchParams;
+  const { k, r = "all" } = await searchParams;
   if (k) {
     if (!adminOk(k)) notFound();
     redirect(`/admin/login?k=${encodeURIComponent(k)}&r=${encodeURIComponent(r)}`);
   }
   if (!adminOk((await cookies()).get(ADMIN_COOKIE)?.value ?? "")) notFound();
-  const range: RangeId = r in RANGES ? (r as RangeId) : "7d";
+  const range: RangeId = r in RANGES ? (r as RangeId) : "all";
 
   let data: Awaited<ReturnType<typeof stats>> | null = null;
   let error = "";
@@ -80,7 +80,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
   return (
     <main className="min-h-[100svh] bg-white px-[6vw] pb-12 pt-[calc(env(safe-area-inset-top)+7vw)] text-black dark:bg-black dark:text-white">
       <div className="mx-auto max-w-xl font-mono">
-        <p className="text-[13px] uppercase tracking-[0.08em] text-black/50 dark:text-white/50">mohossy.com · unique visitors</p>
+        <p className="text-[13px] uppercase tracking-[0.08em] text-black/50 dark:text-white/50">mohossy.com</p>
 
         <LiveNow />
 
