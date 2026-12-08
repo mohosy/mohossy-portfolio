@@ -9,12 +9,17 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#ffffff",
+  // follows the phone's light / dark setting
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#000000" },
+  ],
+  colorScheme: "light dark",
 };
 
 export default function CountdownPage() {
   return (
-    <main id="main-content" className="bg-white text-black">
+    <main id="main-content" className="bg-white text-black dark:bg-black dark:text-white">
       <SimpleCountdown />
     </main>
   );

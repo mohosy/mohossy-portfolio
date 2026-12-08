@@ -52,7 +52,7 @@ export function SimpleCountdown() {
 
   return (
     <div
-      className="min-h-[100svh] select-none bg-white px-[6vw] pt-[calc(env(safe-area-inset-top)+7vw)] text-black"
+      className="min-h-[100svh] select-none bg-white px-[6vw] dark:bg-black dark:text-white pt-[calc(env(safe-area-inset-top)+7vw)] text-black"
       role="timer"
       aria-label={clock ? `Day ${clock.day}` : "Countdown"}
     >
