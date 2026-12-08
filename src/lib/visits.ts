@@ -1,5 +1,6 @@
 // Unique-visitor counting for mohossy.com/admin (Upstash Redis, free plan, REST API: no extra package).
-// Each visitor = a hash of IP + browser (never stored raw). One HyperLogLog per UTC hour and one per LA calendar day;
+// Each visitor = the anonymous random ID their browser keeps (localStorage), hashed; if a browser can't keep one,
+// a hash of IP + browser instead. Nothing raw is stored. One HyperLogLog per UTC hour and one per LA calendar day;
 // PFCOUNT over several keys = unique visitors across that whole range.
 import { createHash } from "crypto";
 
@@ -28,16 +29,32 @@ export const hourKey = (ms: number) => {
 const laDate = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" });
 export const dayKey = (ms: number) => `v:d:${laDate.format(new Date(ms)).replaceAll("-", "")}`;
 
-export function visitorId(ip: string, ua: string) {
-  return createHash("sha256").update(`${TOKEN}|${ip}|${ua}`).digest("hex").slice(0, 20);
+export const ADMIN_KEY_SHA256 = "09246928977fe49953b7a9723723214b26d9b7248b29da12df1d9575f7f988f6";
+export const adminOk = (k: string) => createHash("sha256").update(k).digest("hex") === ADMIN_KEY_SHA256;
+
+export function visitorId(device: string | null, ip: string, ua: string) {
+  const src = device ? `d|${device}` : `n|${ip}|${ua}`;
+  return createHash("sha256").update(`${TOKEN}|${src}`).digest("hex").slice(0, 20);
 }
 
-export async function recordVisit(ip: string, ua: string, now = Date.now()) {
-  const id = visitorId(ip, ua), h = hourKey(now), d = dayKey(now);
-  await pipeline([
-    ["PFADD", h, id], ["EXPIRE", h, 8 * 86400],
-    ["PFADD", d, id], ["EXPIRE", d, 100 * 86400],
-  ]);
+// "live" = a sorted set of visitor -> last heartbeat time. Open pages ping every 20 s while on screen.
+const LIVE = "v:live", LIVE_WINDOW = 50e3;
+
+/** kind: "open" (page opened: counts the visit + live), "beat" (still watching), "leave" (tab hidden / closed) */
+export async function recordVisit(id: string, kind: "open" | "beat" | "leave", now = Date.now()) {
+  if (kind === "leave") { await pipeline([["ZREM", LIVE, id]]); return; }
+  const cmds: Cmd[] = [["ZADD", LIVE, now, id]];
+  if (kind === "open") {
+    const h = hourKey(now), d = dayKey(now);
+    cmds.push(["PFADD", h, id], ["EXPIRE", h, 8 * 86400], ["PFADD", d, id], ["EXPIRE", d, 100 * 86400],
+      ["ZREMRANGEBYSCORE", LIVE, 0, now - LIVE_WINDOW]);
+  }
+  await pipeline(cmds);
+}
+
+export async function liveNow(now = Date.now()) {
+  const [, n] = await pipeline([["ZREMRANGEBYSCORE", LIVE, 0, now - LIVE_WINDOW], ["ZCARD", LIVE]]);
+  return Number(n) || 0;
 }
 
 export const RANGES = {

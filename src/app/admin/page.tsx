@@ -1,11 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { createHash } from "crypto";
-import { RANGES, configured, stats, type Point, type RangeId } from "@/lib/visits";
+import { LiveNow } from "@/components/live-now";
+import { RANGES, adminOk, configured, stats, type Point, type RangeId } from "@/lib/visits";
 
-// Private dashboard: only opens with the secret link (?k=...). Only the key's SHA-256 lives here.
-const KEY_SHA256 = "09246928977fe49953b7a9723723214b26d9b7248b29da12df1d9575f7f988f6";
+// Private dashboard: only opens with the secret link (?k=...). Only the key's SHA-256 is in the code (lib/visits).
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Admin", robots: { index: false, follow: false } };
@@ -61,7 +60,7 @@ function Chart({ points, hourly, range }: { points: Point[]; hourly: boolean; ra
 
 export default async function Admin({ searchParams }: { searchParams: Promise<{ k?: string; r?: string }> }) {
   const { k = "", r = "7d" } = await searchParams;
-  if (createHash("sha256").update(k).digest("hex") !== KEY_SHA256) notFound();
+  if (!adminOk(k)) notFound();
   const range: RangeId = r in RANGES ? (r as RangeId) : "7d";
 
   let data: Awaited<ReturnType<typeof stats>> | null = null;
@@ -76,7 +75,9 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
       <div className="mx-auto max-w-xl font-mono">
         <p className="text-[13px] uppercase tracking-[0.08em] text-black/50 dark:text-white/50">mohossy.com · unique visitors</p>
 
-        <nav className="mt-4 flex flex-wrap gap-2">
+        <LiveNow k={k} />
+
+        <nav className="mt-8 flex flex-wrap gap-2">
           {(Object.keys(RANGES) as RangeId[]).map((id) => (
             <Link
               key={id}
@@ -105,7 +106,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
               <Chart points={data.points} hourly={data.hourly} range={range} />
             </div>
             <p className="mt-6 text-[12px] leading-relaxed text-black/40 dark:text-white/40">
-              One person = one phone/browser on one network, counted once per range. Times in LA. Started counting 7 Dec 2026.
+              One person = one phone/browser, counted once per range (an app’s in-app browser and Safari count as two). Times in LA. Started counting 7 Dec 2026.
             </p>
           </>
         ) : null}
