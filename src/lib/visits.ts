@@ -52,7 +52,7 @@ export async function recordVisit(id: string, kind: "open" | "beat" | "leave", n
   const cmds: Cmd[] = [["ZADD", LIVE, now, id]];
   if (kind === "open") {
     const h = hourKey(now), d = dayKey(now);
-    cmds.push(["PFADD", h, id], ["EXPIRE", h, 8 * 86400], ["PFADD", d, id], ["EXPIRE", d, 100 * 86400],
+    cmds.push(["PFADD", h, id], ["EXPIRE", h, 8 * 86400], ["PFADD", d, id], ["PERSIST", d],
       ["ZREMRANGEBYSCORE", LIVE, 0, now - LIVE_WINDOW]);
   }
   await pipeline(cmds);
@@ -69,16 +69,22 @@ export const RANGES = {
   "7d": { label: "Past 7 days", days: 7 },
   "14d": { label: "Past 14 days", days: 14 },
   "90d": { label: "Past 90 days", days: 90 },
+  all: { label: "All time", days: 0 },
 } as const;
+/** first day of counting (LA): the "All" range starts here. Day keys are kept forever (one ~12 KB key a day). */
+const START = Date.UTC(2026, 11, 7, 8); // midnight 7 Dec in LA
 export type RangeId = keyof typeof RANGES;
 
 export type Point = { t: number; n: number };
 /** unique visitors over the range + one point per hour (24h, 3d) or per LA day (7d, 14d, 90d) */
 export async function stats(range: RangeId, now = Date.now()): Promise<{ total: number; points: Point[]; hourly: boolean }> {
   const R = RANGES[range];
-  const hourly = "hours" in R;
+  const allDays = Math.floor((now - START) / 86400e3) + 1;
+  // "All" shows hourly points until there are 3 days of data (one day as a single dot would be no graph)
+  const hourly = "hours" in R || (range === "all" && allDays < 3);
   const step = hourly ? 3600e3 : 86400e3;
-  const n = hourly ? R.hours : R.days;
+  const n = "hours" in R ? R.hours : range !== "all" ? R.days
+    : hourly ? Math.max(2, Math.floor((now - START) / 3600e3) + 1) : allDays;
   const ts = Array.from({ length: n }, (_, i) => now - (n - 1 - i) * step);
   const keys = ts.map(hourly ? hourKey : dayKey);
   const res = await pipeline([["PFCOUNT", ...keys], ...keys.map((k) => ["PFCOUNT", k])]);

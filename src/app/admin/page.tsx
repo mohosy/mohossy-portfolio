@@ -33,7 +33,8 @@ function Chart({ points, hourly, range }: { points: Point[]; hourly: boolean; ra
   const area = `${x(0)},${y(0)} ${line} ${x(points.length - 1)},${y(0)}`;
   const ticks = 4;
   const label = (t: number) => (range === "24h" ? fmtHour.format(t) : hourly ? fmtDayHour.format(t) : fmtDay.format(t));
-  const xi = [0, Math.round((points.length - 1) / 2), points.length - 1];
+  const xi = [...new Set([0, Math.round((points.length - 1) / 2), points.length - 1])];
+  const anchor = (i: number) => (i === 0 ? "start" : i === points.length - 1 ? "end" : "middle");
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Unique visitors over time">
       {Array.from({ length: ticks + 1 }, (_, k) => {
@@ -52,7 +53,7 @@ function Chart({ points, hourly, range }: { points: Point[]; hourly: boolean; ra
       {points.length <= 31 &&
         points.map((p, i) => <circle key={i} cx={x(i)} cy={y(p.n)} r={1.8} className="fill-black dark:fill-white" />)}
       {xi.map((i, k) => (
-        <text key={k} x={x(i)} y={H - 8} textAnchor={k === 0 ? "start" : k === 2 ? "end" : "middle"} className="fill-black/45 dark:fill-white/50" fontSize={8}>
+        <text key={k} x={x(i)} y={H - 8} textAnchor={anchor(i)} className="fill-black/45 dark:fill-white/50" fontSize={8}>
           {label(points[i].t)}
         </text>
       ))}
@@ -95,7 +96,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
                   : "border-black/15 !text-black/70 dark:border-white/20 dark:!text-white/70"
               }`}
             >
-              {id}
+              {id === "all" ? "All" : id}
             </Link>
           ))}
         </nav>
