@@ -6,8 +6,8 @@ import { LAUNCHED_AT, TOTAL_SECONDS, dayClock } from "@/components/thousand-day-
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-// One character of the countdown. When it changes, the old digit slides up and out and the new one
-// comes up from underneath it.
+// One character of the countdown. When it changes, the old digit drops down and out and the new one
+// comes in from above (it counts down, so the numbers fall).
 function Roll({ ch }: { ch: string }) {
   if (ch === ":") return <span className="inline-block">:</span>;
   return (
@@ -17,9 +17,9 @@ function Roll({ ch }: { ch: string }) {
         <motion.span
           key={ch}
           className="absolute inset-0 text-center"
-          initial={{ y: "100%" }}
+          initial={{ y: "-100%" }}
           animate={{ y: "0%", transition: { duration: 0.35, ease: [0.22, 1, 0.36, 1] } }}
-          exit={{ y: "-100%", transition: { duration: 0.35, ease: [0.22, 1, 0.36, 1] } }}
+          exit={{ y: "100%", transition: { duration: 0.35, ease: [0.22, 1, 0.36, 1] } }}
         >
           {ch}
         </motion.span>
