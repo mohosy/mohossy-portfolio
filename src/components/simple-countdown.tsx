@@ -1,9 +1,32 @@
 "use client";
 
+import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import { LAUNCHED_AT, TOTAL_SECONDS, dayClock } from "@/components/thousand-day-countdown";
 
 const pad = (n: number) => String(n).padStart(2, "0");
+
+// One character of the countdown. When it changes, the old digit slides up and out and the new one
+// comes up from underneath it.
+function Roll({ ch }: { ch: string }) {
+  if (ch === ":") return <span className="inline-block">:</span>;
+  return (
+    <span className="relative inline-block overflow-hidden align-top">
+      <span className="invisible">0</span>
+      <AnimatePresence initial={false}>
+        <motion.span
+          key={ch}
+          className="absolute inset-0 text-center"
+          initial={{ y: "100%" }}
+          animate={{ y: "0%", transition: { duration: 0.35, ease: [0.22, 1, 0.36, 1] } }}
+          exit={{ y: "-100%", transition: { duration: 0.35, ease: [0.22, 1, 0.36, 1] } }}
+        >
+          {ch}
+        </motion.span>
+      </AnimatePresence>
+    </span>
+  );
+}
 
 // mohossy.com/countdown: only the countdown, made for a phone (his pick 4 of the options, 7 Dec 2026):
 // the whole countdown on one line in the top left (day:hours:min:sec), the rest of the screen white.
@@ -34,7 +57,9 @@ export function SimpleCountdown() {
       aria-label={clock ? `Day ${clock.day}` : "Countdown"}
     >
       <div className="font-mono text-[min(8.4vw,3rem)] font-bold tabular-nums leading-none tracking-[-0.02em]">
-        {clock ? `${clock.day}:${time}` : ""}
+        {clock
+          ? `${clock.day}:${time}`.split("").map((ch, i, all) => <Roll key={all.length - 1 - i} ch={ch} />)
+          : ""}
       </div>
     </div>
   );
