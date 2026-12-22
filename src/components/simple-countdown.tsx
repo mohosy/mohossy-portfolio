@@ -28,9 +28,8 @@ function Roll({ ch }: { ch: string }) {
   );
 }
 
-// mohossy.com/countdown: only the countdown, made for a phone (his pick 4 of the options, 7 Dec 2026):
-// the whole countdown on one line in the top left (day:hours:min:sec), the rest of the screen white.
-export function SimpleCountdown() {
+// The live countdown as text, "day:hours:min:sec" ("" until the browser has the time).
+export function useCountdown() {
   const [now, setNow] = useState<number | null>(null);
 
   useEffect(() => {
@@ -43,23 +42,30 @@ export function SimpleCountdown() {
     return () => clearTimeout(timer);
   }, []);
 
+  if (now === null) return { day: null, text: "" };
   const end = (LAUNCHED_AT ?? 0) + TOTAL_SECONDS * 1000;
-  const left = now === null ? null : Math.max(0, Math.ceil((end - now) / 1000));
-  const clock = left === null ? null : dayClock(left);
-  const time = clock
-    ? `${pad(Math.floor(clock.left / 3600))}:${pad(Math.floor((clock.left % 3600) / 60))}:${pad(clock.left % 60)}`
-    : "";
+  const clock = dayClock(Math.max(0, Math.ceil((end - now) / 1000)));
+  const time = [Math.floor(clock.left / 3600), Math.floor((clock.left % 3600) / 60), clock.left % 60].map(pad).join(":");
+  return { day: clock.day, text: `${clock.day}:${time}` };
+}
+
+export function RollingText({ text }: { text: string }) {
+  return text.split("").map((ch, i, all) => <Roll key={all.length - 1 - i} ch={ch} />);
+}
+
+// mohossy.com/countdown: only the countdown, made for a phone (his pick 4 of the options, 7 Dec 2026):
+// the whole countdown on one line in the top left (day:hours:min:sec), the rest of the screen white.
+export function SimpleCountdown() {
+  const { day, text } = useCountdown();
 
   return (
     <div
       className="min-h-[100svh] select-none bg-white px-[6vw] dark:bg-black dark:text-white pt-[calc(env(safe-area-inset-top)+7vw)] text-black"
       role="timer"
-      aria-label={clock ? `Day ${clock.day}` : "Countdown"}
+      aria-label={day === null ? "Countdown" : `Day ${day}`}
     >
       <div className="font-mono text-[min(5.6vw,2rem)] font-bold tabular-nums leading-none tracking-[-0.02em]">
-        {clock
-          ? `${clock.day}:${time}`.split("").map((ch, i, all) => <Roll key={all.length - 1 - i} ch={ch} />)
-          : ""}
+        <RollingText text={text} />
       </div>
     </div>
   );
