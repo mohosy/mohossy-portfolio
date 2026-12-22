@@ -1,7 +1,10 @@
 "use client";
 
+import { Fraunces } from "next/font/google";
 import Image from "next/image";
 import { RollingText, useCountdown } from "@/components/simple-countdown";
+
+const nameFont = Fraunces({ subsets: ["latin"], weight: "500" });
 
 const LINKS = [
   {
@@ -21,46 +24,44 @@ const LINKS = [
   },
 ];
 
-// mohossy.com: banner, profile pic, countdown and his three accounts. Made for phones, and sized so
-// everything fits on one screen without scrolling.
+// mohossy.com, laid out like a Linktree: his photo melts into a blurred version of itself (one image, made by
+// MohossyYT/linkpage/backdrop.py), then name, countdown, icons and frosted-glass buttons, with his profile
+// pic above the name. Made for phones; fits one screen without scrolling.
 export function LinkPage() {
   const { day, text } = useCountdown();
 
   return (
-    <div className="mx-auto min-h-[100svh] w-full max-w-[480px] bg-white pb-[calc(env(safe-area-inset-bottom)+16px)] text-center font-['Helvetica_Neue',Helvetica,Arial,sans-serif] text-black dark:bg-black dark:text-white">
-      <div className="relative h-[clamp(150px,38svh,400px)] w-full [@media(max-height:640px)]:h-[27svh]">
-        <Image src="/images/links/la-night-2.jpg" alt="Mohossy above downtown Los Angeles at night" fill priority sizes="(max-width: 480px) 100vw, 480px" className="object-cover object-[50%_15%] [@media(max-height:640px)]:object-[50%_47%]" />
+    <div className="relative mx-auto flex min-h-[100svh] w-full max-w-[480px] flex-col overflow-hidden bg-[#111a2e] pb-[calc(env(safe-area-inset-bottom)+22px)] text-center [font-family:-apple-system,BlinkMacSystemFont,'Helvetica_Neue',Helvetica,Arial,sans-serif] text-white antialiased">
+      <div className="absolute inset-x-0 top-0 aspect-[1200/2847] [@media(max-height:640px)]:-top-[13vw]">
+        <Image src="/images/links/backdrop-night.jpg" alt="Mohossy above downtown Los Angeles at night" fill priority quality={90} sizes="(max-width: 480px) 100vw, 480px" />
       </div>
 
-      <Image
-        src="/images/links/profile.jpg"
-        alt="Mohossy"
-        width={104}
-        height={104}
-        priority
-        className="relative mx-auto -mt-[52px] size-[104px] rounded-full border-4 border-white object-cover dark:border-black"
-      />
-      <h1 className="mt-2 text-[26px] font-bold leading-tight tracking-[-0.02em]">Mohossy</h1>
-
-      <p className="mt-4 [@media(max-height:640px)]:mt-2.5 text-[15px] leading-tight">something massive happens in</p>
-      <div
-        role="timer"
-        aria-label={day === null ? "Countdown" : `${day} days`}
-        className="mt-1.5 h-[1em] select-none whitespace-nowrap font-mono text-[min(11.5vw,55px)] font-bold tabular-nums leading-none tracking-[-0.03em]"
-      >
-        <RollingText text={text} />
+      <div className="relative pt-[min(58vw,31svh,280px)] [@media(max-height:640px)]:pt-[27svh]">
+        <Image src="/images/links/profile.jpg" alt="Mohossy" width={88} height={88} quality={90} priority className="mx-auto mb-2.5 size-[88px] rounded-full border-2 border-white object-cover [@media(max-height:640px)]:mb-1.5 [@media(max-height:640px)]:size-[62px]" />
+        <h1 className={`${nameFont.className} text-[42px] leading-none tracking-[-0.015em] [@media(max-height:640px)]:text-[32px]`}>Mohossy</h1>
+        <p className="mt-1.5 text-[15px] leading-tight [@media(max-height:640px)]:mt-1">something massive happens in</p>
+        <div
+          role="timer"
+          aria-label={day === null ? "Countdown" : `${day} days`}
+          className="mt-1 h-[1em] select-none whitespace-nowrap text-[min(8.6vw,41px)] font-medium tabular-nums leading-none tracking-[-0.01em]"
+        >
+          <RollingText text={text} />
+        </div>
       </div>
 
-      <nav aria-label="Mohossy's accounts" className="mt-6 [@media(max-height:640px)]:mt-5 flex flex-col gap-2.5 px-5">
+      <div className="relative mt-2.5 flex justify-center gap-3.5 [@media(max-height:640px)]:mt-1">
         {LINKS.map(({ name, href, icon }) => (
-          <a
-            key={name}
-            href={href}
-            className="relative flex h-[56px] touch-manipulation items-center justify-center rounded-2xl bg-black text-[17px] font-bold text-white! transition-transform duration-150 active:scale-[0.97] dark:bg-white dark:text-black! [@media(max-height:640px)]:h-[50px]"
-          >
-            <svg viewBox="0 0 24 24" className="absolute left-5 size-6 fill-current" fillRule="evenodd" aria-hidden="true">
+          <a key={name} href={href} aria-label={name} className="grid size-11 touch-manipulation place-items-center text-white! transition-transform duration-200 active:scale-90">
+            <svg viewBox="0 0 24 24" className="size-[27px] fill-current" fillRule="evenodd" aria-hidden="true">
               <path d={icon} />
             </svg>
+          </a>
+        ))}
+      </div>
+
+      <nav aria-label="Mohossy's accounts" className="relative mt-auto flex flex-col gap-3 px-3.5 pt-2 [@media(max-height:640px)]:gap-2 [@media(max-height:640px)]:pt-1">
+        {LINKS.map(({ name, href }) => (
+          <a key={name} href={href} className="glass-pill relative flex h-[58px] touch-manipulation items-center justify-center rounded-full text-[16px] font-medium tracking-[-0.01em] text-white! [@media(max-height:640px)]:h-[48px]">
             {name}
           </a>
         ))}

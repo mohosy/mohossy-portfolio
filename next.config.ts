@@ -10,6 +10,7 @@ const nextConfig: NextConfig = {
     return [{ source: "/count", destination: "/countdown", permanent: false }];
   },
   images: {
+    qualities: [75, 90],
     remotePatterns: [
       {
         protocol: "https",

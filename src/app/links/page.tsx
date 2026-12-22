@@ -3,7 +3,7 @@ import { LinkPage } from "@/components/link-page";
 
 const title = "Mohossy";
 const description = "Something massive is coming. Instagram, TikTok and YouTube: @mohossy";
-const images = [{ url: "/images/links/la-night-2.jpg", alt: "Mohossy above downtown Los Angeles at night" }];
+const images = [{ url: "/images/links/share.jpg", alt: "Mohossy above downtown Los Angeles at night" }];
 
 export const metadata: Metadata = {
   title: { absolute: title },
@@ -14,18 +14,15 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  // the banner runs up under the notch; colours follow the phone's light / dark setting
+  // the photo runs up under the notch
   viewportFit: "cover",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#000000" },
-  ],
-  colorScheme: "light dark",
+  themeColor: "#1f2455",
+  colorScheme: "dark",
 };
 
 export default function LinksPage() {
   return (
-    <main id="main-content" className="bg-white dark:bg-black">
+    <main id="main-content" className="bg-[#111a2e]">
       <LinkPage />
     </main>
   );
