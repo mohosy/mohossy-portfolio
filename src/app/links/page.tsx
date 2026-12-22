@@ -3,7 +3,7 @@ import { LinkPage } from "@/components/link-page";
 
 const title = "Mohossy";
 const description = "Something massive is coming. Instagram, TikTok and YouTube: @mohossy";
-const images = [{ url: "/images/links/la-night.jpg", alt: "Mohossy above downtown Los Angeles at night" }];
+const images = [{ url: "/images/links/la-night-2.jpg", alt: "Mohossy above downtown Los Angeles at night" }];
 
 export const metadata: Metadata = {
   title: { absolute: title },

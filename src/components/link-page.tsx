@@ -29,7 +29,7 @@ export function LinkPage() {
   return (
     <div className="mx-auto min-h-[100svh] w-full max-w-[480px] bg-white pb-[calc(env(safe-area-inset-bottom)+16px)] text-center font-['Helvetica_Neue',Helvetica,Arial,sans-serif] text-black dark:bg-black dark:text-white">
       <div className="relative h-[clamp(150px,38svh,400px)] w-full [@media(max-height:640px)]:h-[27svh]">
-        <Image src="/images/links/la-night.jpg" alt="Mohossy above downtown Los Angeles at night" fill priority sizes="(max-width: 480px) 100vw, 480px" className="object-cover object-[50%_15%] [@media(max-height:640px)]:object-[50%_47%]" />
+        <Image src="/images/links/la-night-2.jpg" alt="Mohossy above downtown Los Angeles at night" fill priority sizes="(max-width: 480px) 100vw, 480px" className="object-cover object-[50%_15%] [@media(max-height:640px)]:object-[50%_47%]" />
       </div>
 
       <Image
