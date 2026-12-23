@@ -30,16 +30,23 @@ const LINKS = [
 // The song loop inside borderline.m4a (seconds). The video is cut on the beat at 2/3 s per beat and plays
 // a touch slower so its cuts land on the song's beats. Both are made in MohossyYT/linkpage/layouts/.
 const SONG = { src: "/links/borderline.m4a", start: 0.26, length: 43.536, firstBeat: 0.3, beat: 0.68025 };
+// The same loop four times in one file, volume and fade-in built in, for browsers inside apps (Instagram, TikTok...):
+// those mute or block web audio, but play a normal audio element after a touch.
+const LONG_SONG = "/links/borderline-long.m4a";
+const inApp = (ua: string) =>
+  /Instagram|FBAN|FBAV|Barcelona|musical_ly|Bytedance|TikTok|Snapchat/i.test(ua) || (/iPhone|iPad|iPod/.test(ua) && !/Safari\//.test(ua));
 const VIDEO_BEAT = 2 / 3;
 const RATE = VIDEO_BEAT / SONG.beat;
 const VOLUME = 0.75;
 const mod = (a: number, b: number) => ((a % b) + b) % b;
 
-// The music is on by default: it starts by itself where the browser allows that, otherwise with the first
-// touch anywhere (iPhones never allow sound before a touch). It also keeps the video on the song's beat.
+// The page starts muted (his ask): "tap for sound" shows whenever the sound is off, and one tap on it or on the
+// record plays the song. "stuck" = the app refused the song even after a tap, so the label offers Safari.
+type Sound = "off" | "on" | "stuck";
+
+// It also keeps the video on the song's beat.
 function useSong(video: React.RefObject<HTMLVideoElement | null>) {
-  const [on, setOn] = useState(true);
-  const [hint, setHint] = useState(false); // "tap for sound": on, but the browser is still holding the sound back
+  const [sound, setSound] = useState<Sound>("off");
   const toggle = useRef<() => void>(() => {});
 
   useEffect(() => {
@@ -51,13 +58,20 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
     let loading: Promise<void> | null = null;
     let source: AudioBufferSourceNode | null = null;
     let startedAt = 0;
-    let wanted = true; // false once he turned the music off
+    let wanted = false; // true from the tap that turns the sound on
+    let stuck = false;
     let gone = false;
     let madeAt = 0;
-    let hintTimer: ReturnType<typeof setTimeout>;
+    let giveUp: ReturnType<typeof setTimeout>;
 
-    const isPlaying = () => Boolean(source && wanted && ctx?.state === "running");
-    const paint = () => !gone && setOn(wanted);
+    const player = inApp(navigator.userAgent) ? new Audio() : null;
+    const isPlaying = () => (player ? wanted && !player.paused && player.readyState > 2 : Boolean(source && wanted && ctx?.state === "running"));
+    const show = (next: Sound) => {
+      if (gone) return;
+      wanted = next === "on";
+      stuck = next === "stuck";
+      setSound(next);
+    };
 
     const play = () => {
       v.muted = true; // React leaves the attribute out, and autoplay needs it
@@ -70,8 +84,8 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
     // Nudge to the nearest beat only, so the first shot always stays first.
     const sync = () => {
       v.playbackRate = RATE;
-      if (!ctx || !isPlaying() || v.readyState < 2) return;
-      const t = ctx.currentTime - startedAt - (ctx.outputLatency || 0);
+      if (!isPlaying() || v.readyState < 2) return;
+      const t = player ? SONG.start + player.currentTime : ctx ? ctx.currentTime - startedAt - (ctx.outputLatency || 0) : 0;
       const position = t < SONG.start ? t : SONG.start + mod(t - SONG.start, SONG.length);
       const off = mod((position - SONG.firstBeat) * RATE - v.currentTime + VIDEO_BEAT / 2, VIDEO_BEAT) - VIDEO_BEAT / 2;
       if (Math.abs(off) > 0.07 && v.duration) v.currentTime = mod(v.currentTime + off, v.duration);
@@ -97,7 +111,23 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
       ctx = gain = source = null;
       old?.close().catch(() => {});
     };
-    const showHint = () => !gone && setHint(wanted && !isPlaying() && !document.hidden);
+    // Never look "on" while nothing is audible: go back to "tap for sound" if the song doesn't get going.
+    const check = (seconds: number) => {
+      clearTimeout(giveUp);
+      giveUp = setTimeout(() => {
+        if (!wanted || isPlaying() || document.hidden) return;
+        player?.pause();
+        show("off");
+      }, seconds * 1000);
+    };
+    const startPlayer = () => {
+      if (!player) return;
+      if (!player.src) player.src = LONG_SONG;
+      player.play().catch((e: DOMException) => {
+        if (!wanted || e.name === "AbortError") return;
+        show(e.name === "NotAllowedError" && /iPhone|iPad|iPod/.test(navigator.userAgent) ? "stuck" : "off");
+      });
+    };
     const load = () => {
       loading ??= fetch(SONG.src)
         .then((r) => {
@@ -126,13 +156,17 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
       rewind(); // song and video start together
       fade(VOLUME, 1.2);
       sync();
-      setHint(false);
     };
     // Must run inside the tap itself, or phones keep the sound locked.
     const unlock = () => {
       // iPhone: play even when the ringer switch is on silent
       const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
       if (session) session.type = "playback";
+      if (player) {
+        startPlayer();
+        check(10);
+        return;
+      }
       // An iPhone can leave audio that was set up or interrupted earlier silent for good: start fresh in this touch.
       if (ctx && ctx.state !== "running" && performance.now() - madeAt > 1500) drop();
       if (!ctx) madeAt = performance.now();
@@ -143,33 +177,39 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
       wake.start();
       c.resume().then(begin, () => {});
       load().then(begin);
-      setHint(false);
-      clearTimeout(hintTimer);
-      hintTimer = setTimeout(showHint, 4000);
+      check(10);
     };
 
     toggle.current = () => {
-      if (isPlaying()) {
-        wanted = false;
-        fade(0, 0.25);
-        paint();
-        setHint(false);
+      if (stuck) {
+        show("off");
+        window.location.href = `x-safari-${window.location.href}`;
         return;
       }
-      wanted = true;
-      paint();
+      if (wanted) {
+        show("off");
+        clearTimeout(giveUp);
+        if (player) player.pause();
+        else fade(0, 0.25);
+        return;
+      }
+      show("on");
       if (source && ctx?.state === "running") fade(VOLUME, 0.4);
       else unlock();
     };
 
-    const onTap = (e: Event) => {
-      if (v.paused) play();
-      const target = e.target as Element;
-      if (target.closest("[data-music], a")) return;
-      if (wanted && !isPlaying()) unlock();
-    };
+    // Low power mode holds the video back until a touch.
+    const onTap = () => void (v.paused && play());
     const onVisible = () => {
       if (!document.hidden) rewind();
+      if (player) {
+        if (document.hidden) return player.pause();
+        if (!wanted) return;
+        player.currentTime = 0;
+        startPlayer();
+        check(4);
+        return;
+      }
       if (!source || !ctx) return;
       if (document.hidden) {
         ctx.suspend();
@@ -177,27 +217,32 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
       }
       source.stop();
       source = null;
-      if (wanted) ctx.resume().then(begin, () => {});
-      clearTimeout(hintTimer);
-      hintTimer = setTimeout(showHint, 800);
+      if (!wanted) return;
+      ctx.resume().then(begin, () => {});
+      check(1.5);
     };
     const onPageShow = (e: PageTransitionEvent) => e.persisted && rewind();
+
+    if (player) {
+      player.loop = true;
+      player.preload = "auto";
+      player.addEventListener("playing", () => {
+        if (gone || !wanted) return player.pause();
+        if (player.currentTime < 0.5) rewind(); // song and video start together
+        sync();
+      });
+    }
 
     play();
     v.playbackRate = RATE;
     v.addEventListener("loadeddata", sync);
-    // The song waits until the video can play, so the first shot shows up as fast as possible.
+    // The song loads once the video can play, so the first shot shows up as fast as possible.
     let preloaded = false;
     const preload = () => {
       if (preloaded || gone) return;
       preloaded = true;
-      load().then(begin);
-      // Some browsers allow sound right away; everywhere else wait for the first touch and say so.
-      setup();
-      hintTimer = setTimeout(() => {
-        if (ctx && ctx.state !== "running") drop();
-        showHint();
-      }, 900);
+      if (!player) void load();
+      else if (!player.src) player.src = LONG_SONG;
     };
     if (v.readyState > 2) preload();
     else v.addEventListener("canplay", preload, { once: true });
@@ -210,7 +255,7 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
     return () => {
       gone = true;
       clearInterval(timer);
-      clearTimeout(hintTimer);
+      clearTimeout(giveUp);
       clearTimeout(late);
       v.removeEventListener("loadeddata", sync);
       v.removeEventListener("canplay", preload);
@@ -218,11 +263,12 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
       document.removeEventListener("touchend", onTap);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("pageshow", onPageShow);
+      player?.pause();
       ctx?.close();
     };
   }, [video]);
 
-  return { on, hint, toggle: () => toggle.current() };
+  return { sound, toggle: () => toggle.current() };
 }
 
 // mohossy.com: a full-screen video of his life cut to the song, his name, the countdown and his links
@@ -230,7 +276,7 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
 export function LinkPage() {
   const { day, text } = useCountdown();
   const video = useRef<HTMLVideoElement>(null);
-  const { on, hint, toggle } = useSong(video);
+  const { sound, toggle } = useSong(video);
 
   return (
     <div className="relative mx-auto h-[100svh] w-full max-w-[480px] overflow-hidden bg-[#05080e] text-white antialiased [font-family:-apple-system,BlinkMacSystemFont,'Helvetica_Neue',Helvetica,Arial,sans-serif]">
@@ -240,9 +286,9 @@ export function LinkPage() {
       </video>
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,transparent_48%,rgb(5_8_14/0.8)_100%)]" />
 
-      <button type="button" data-music onClick={toggle} aria-label={on && !hint ? "Turn the music off" : "Turn the music on"} className="record absolute right-3.5 top-[calc(14px+env(safe-area-inset-top))] size-[50px] cursor-pointer touch-manipulation rounded-full" data-playing={on && !hint}>
-        <span className={`absolute right-[58px] top-1/2 -translate-y-1/2 whitespace-nowrap rounded-full bg-white px-3 py-1.5 text-[13px] font-semibold leading-none text-[#111] transition-opacity duration-300 ${hint ? "opacity-100" : "opacity-0"}`} aria-hidden="true">
-          tap for sound
+      <button type="button" data-music onClick={toggle} aria-label={sound === "on" ? "Turn the music off" : sound === "stuck" ? "Open in Safari for the music" : "Turn the music on"} className="record absolute right-3.5 top-[calc(14px+env(safe-area-inset-top))] size-[50px] cursor-pointer touch-manipulation rounded-full" data-playing={sound === "on"}>
+        <span className={`absolute right-[58px] top-1/2 -translate-y-1/2 whitespace-nowrap rounded-full bg-white px-3 py-1.5 text-[13px] font-semibold leading-none text-[#111] transition-opacity duration-300 ${sound === "on" ? "pointer-events-none opacity-0" : "opacity-100"}`} aria-hidden="true">
+          {sound === "stuck" ? "open in Safari" : "tap for sound"}
         </span>
         <span className="record-disc" />
         <span className="record-shine" />
