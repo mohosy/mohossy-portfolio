@@ -39,6 +39,7 @@ const mod = (a: number, b: number) => ((a % b) + b) % b;
 // touch anywhere (iPhones never allow sound before a touch). It also keeps the video on the song's beat.
 function useSong(video: React.RefObject<HTMLVideoElement | null>) {
   const [on, setOn] = useState(true);
+  const [hint, setHint] = useState(false); // "tap for sound": on, but the browser is still holding the sound back
   const toggle = useRef<() => void>(() => {});
 
   useEffect(() => {
@@ -52,6 +53,8 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
     let startedAt = 0;
     let wanted = true; // false once he turned the music off
     let gone = false;
+    let madeAt = 0;
+    let hintTimer: ReturnType<typeof setTimeout>;
 
     const isPlaying = () => Boolean(source && wanted && ctx?.state === "running");
     const paint = () => !gone && setOn(wanted);
@@ -81,20 +84,27 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
     };
     const setup = () => {
       if (ctx) return ctx;
-      ctx = new AudioContext();
-      gain = ctx.createGain();
+      const c = new AudioContext();
+      ctx = c;
+      gain = c.createGain();
       gain.gain.value = 0;
-      gain.connect(ctx.destination);
-      ctx.onstatechange = () => begin();
-      return ctx;
+      gain.connect(c.destination);
+      c.onstatechange = () => ctx === c && begin();
+      return c;
     };
+    const drop = () => {
+      const old = ctx;
+      ctx = gain = source = null;
+      old?.close().catch(() => {});
+    };
+    const showHint = () => !gone && setHint(wanted && !isPlaying() && !document.hidden);
     const load = () => {
       loading ??= fetch(SONG.src)
         .then((r) => {
           if (!r.ok) throw new Error(`song ${r.status}`);
           return r.arrayBuffer();
         })
-        .then((data) => setup().decodeAudioData(data))
+        .then((data) => new OfflineAudioContext(1, 1, 44100).decodeAudioData(data)) // no real audio before the first touch
         .then((decoded) => {
           buffer = decoded;
         })
@@ -116,15 +126,26 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
       rewind(); // song and video start together
       fade(VOLUME, 1.2);
       sync();
+      setHint(false);
     };
     // Must run inside the tap itself, or phones keep the sound locked.
     const unlock = () => {
       // iPhone: play even when the ringer switch is on silent
       const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
       if (session) session.type = "playback";
+      // An iPhone can leave audio that was set up or interrupted earlier silent for good: start fresh in this touch.
+      if (ctx && ctx.state !== "running" && performance.now() - madeAt > 1500) drop();
+      if (!ctx) madeAt = performance.now();
       const c = setup();
+      const wake = c.createBufferSource(); // a moment of silence played inside the touch opens the sound
+      wake.buffer = c.createBuffer(1, 1, 22050);
+      wake.connect(c.destination);
+      wake.start();
       c.resume().then(begin, () => {});
       load().then(begin);
+      setHint(false);
+      clearTimeout(hintTimer);
+      hintTimer = setTimeout(showHint, 4000);
     };
 
     toggle.current = () => {
@@ -132,11 +153,12 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
         wanted = false;
         fade(0, 0.25);
         paint();
+        setHint(false);
         return;
       }
       wanted = true;
       paint();
-      if (source && ctx) ctx.resume().then(() => fade(VOLUME, 0.4), () => {});
+      if (source && ctx?.state === "running") fade(VOLUME, 0.4);
       else unlock();
     };
 
@@ -156,6 +178,8 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
       source.stop();
       source = null;
       if (wanted) ctx.resume().then(begin, () => {});
+      clearTimeout(hintTimer);
+      hintTimer = setTimeout(showHint, 800);
     };
     const onPageShow = (e: PageTransitionEvent) => e.persisted && rewind();
 
@@ -163,9 +187,21 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
     v.playbackRate = RATE;
     v.addEventListener("loadeddata", sync);
     // The song waits until the video can play, so the first shot shows up as fast as possible.
-    const preload = () => void load().then(begin);
+    let preloaded = false;
+    const preload = () => {
+      if (preloaded || gone) return;
+      preloaded = true;
+      load().then(begin);
+      // Some browsers allow sound right away; everywhere else wait for the first touch and say so.
+      setup();
+      hintTimer = setTimeout(() => {
+        if (ctx && ctx.state !== "running") drop();
+        showHint();
+      }, 900);
+    };
     if (v.readyState > 2) preload();
     else v.addEventListener("canplay", preload, { once: true });
+    const late = setTimeout(preload, 2500); // low power mode can hold the video back
     const timer = setInterval(() => v.currentTime < 0.35 && sync(), 300);
     document.addEventListener("click", onTap);
     document.addEventListener("touchend", onTap, { passive: true });
@@ -174,6 +210,8 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
     return () => {
       gone = true;
       clearInterval(timer);
+      clearTimeout(hintTimer);
+      clearTimeout(late);
       v.removeEventListener("loadeddata", sync);
       v.removeEventListener("canplay", preload);
       document.removeEventListener("click", onTap);
@@ -184,7 +222,7 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
     };
   }, [video]);
 
-  return { on, toggle: () => toggle.current() };
+  return { on, hint, toggle: () => toggle.current() };
 }
 
 // mohossy.com: a full-screen video of his life cut to the song, his name, the countdown and his links
@@ -192,7 +230,7 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
 export function LinkPage() {
   const { day, text } = useCountdown();
   const video = useRef<HTMLVideoElement>(null);
-  const { on, toggle } = useSong(video);
+  const { on, hint, toggle } = useSong(video);
 
   return (
     <div className="relative mx-auto h-[100svh] w-full max-w-[480px] overflow-hidden bg-[#05080e] text-white antialiased [font-family:-apple-system,BlinkMacSystemFont,'Helvetica_Neue',Helvetica,Arial,sans-serif]">
@@ -202,7 +240,10 @@ export function LinkPage() {
       </video>
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,transparent_48%,rgb(5_8_14/0.8)_100%)]" />
 
-      <button type="button" data-music onClick={toggle} aria-label={on ? "Turn the music off" : "Turn the music on"} className="record absolute right-3.5 top-[calc(14px+env(safe-area-inset-top))] size-[50px] cursor-pointer touch-manipulation rounded-full" data-playing={on}>
+      <button type="button" data-music onClick={toggle} aria-label={on && !hint ? "Turn the music off" : "Turn the music on"} className="record absolute right-3.5 top-[calc(14px+env(safe-area-inset-top))] size-[50px] cursor-pointer touch-manipulation rounded-full" data-playing={on && !hint}>
+        <span className={`absolute right-[58px] top-1/2 -translate-y-1/2 whitespace-nowrap rounded-full bg-white px-3 py-1.5 text-[13px] font-semibold leading-none text-[#111] transition-opacity duration-300 ${hint ? "opacity-100" : "opacity-0"}`} aria-hidden="true">
+          tap for sound
+        </span>
         <span className="record-disc" />
         <span className="record-shine" />
         <span className="record-off">
