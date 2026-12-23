@@ -319,9 +319,9 @@ export function LinkPage() {
 
   return (
     <div ref={page} className="relative mx-auto h-[100svh] w-full max-w-[480px] overflow-hidden bg-[#05080e] text-white antialiased [font-family:-apple-system,BlinkMacSystemFont,'Helvetica_Neue',Helvetica,Arial,sans-serif]">
-      <video ref={video} poster="/links/hype-5.jpg" autoPlay muted loop playsInline preload="auto" aria-hidden="true" tabIndex={-1} className="absolute inset-0 size-full object-cover">
-        <source src="/links/hype-5.hevc.mp4" type='video/mp4; codecs="hvc1"' />
-        <source src="/links/hype-5.mp4" type="video/mp4" />
+      <video ref={video} poster="/links/hype-6.jpg" autoPlay muted loop playsInline preload="auto" aria-hidden="true" tabIndex={-1} className="absolute inset-0 size-full object-cover">
+        <source src="/links/hype-6.hevc.mp4" type='video/mp4; codecs="hvc1"' />
+        <source src="/links/hype-6.mp4" type="video/mp4" />
       </video>
       <div data-part="shade" className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgb(5_8_14/0.24),transparent_17%,transparent_46%,rgb(5_8_14/0.84)_100%)]" />
 
