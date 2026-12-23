@@ -1,10 +1,7 @@
 "use client";
 
-import { Fraunces } from "next/font/google";
-import Image from "next/image";
-import { RollingText, useCountdown } from "@/components/simple-countdown";
-
-const nameFont = Fraunces({ subsets: ["latin"], weight: "500" });
+import { useEffect, useRef, useState } from "react";
+import { useCountdown } from "@/components/simple-countdown";
 
 const LINKS = [
   {
@@ -22,50 +19,217 @@ const LINKS = [
     href: "https://www.youtube.com/@mohossy",
     icon: "M23 7.200a3 3 0 0 0-2.100-2.100C19 4.600 12 4.600 12 4.600s-7 0-8.900.500A3 3 0 0 0 1 7.200 31 31 0 0 0 .500 12 31 31 0 0 0 1 16.800a3 3 0 0 0 2.100 2.100c1.900.500 8.900.500 8.900.500s7 0 8.900-.500a3 3 0 0 0 2.100-2.100 31 31 0 0 0 .500-4.800 31 31 0 0 0-.500-4.800ZM9.700 15.200V8.800l5.800 3.200-5.800 3.200Z",
   },
+  {
+    name: "Email",
+    href: "mailto:mohoshirmo@gmail.com",
+    icon: "M4.200 4.500h15.600c1 0 1.900.600 2.300 1.500L12 13.100 1.900 6c.400-.900 1.300-1.500 2.300-1.500ZM1.700 8.200l9.700 6.800c.360.250.840.250 1.200 0l9.700-6.800V17a2.500 2.500 0 0 1-2.500 2.500H4.200A2.500 2.500 0 0 1 1.700 17V8.200Z",
+  },
 ];
 
-// mohossy.com, laid out like a Linktree: his photo melts into a blurred version of itself (one image, made by
-// MohossyYT/linkpage/backdrop.py), then name, countdown, icons and frosted-glass buttons, with his profile
-// pic above the name. Made for phones; fits one screen without scrolling.
+// The song loop inside borderline.m4a (seconds). The video is cut on the beat at 2/3 s per beat and plays
+// a touch slower so its cuts land on the song's beats. Both are made in MohossyYT/linkpage/layouts/.
+const SONG = { src: "/links/borderline.m4a", start: 0.26, length: 43.536, firstBeat: 0.3, beat: 0.68025 };
+const VIDEO_BEAT = 2 / 3;
+const RATE = VIDEO_BEAT / SONG.beat;
+const VOLUME = 0.75;
+const mod = (a: number, b: number) => ((a % b) + b) % b;
+
+// Plays the song (browsers only allow it after the first tap) and keeps the video on its beat.
+function useSong(video: React.RefObject<HTMLVideoElement | null>) {
+  const [playing, setPlaying] = useState(false);
+  const toggle = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    const v = video.current;
+    if (!v) return;
+    let ctx: AudioContext | null = null;
+    let gain: GainNode | null = null;
+    let buffer: AudioBuffer | null = null;
+    let loading: Promise<void> | null = null;
+    let source: AudioBufferSourceNode | null = null;
+    let startedAt = 0;
+    let wanted = true; // false once he turned the music off
+    let gone = false;
+
+    const isPlaying = () => Boolean(source && wanted && ctx?.state === "running");
+    const paint = () => !gone && setPlaying(isPlaying());
+
+    const play = () => {
+      v.muted = true; // React leaves the attribute out, and autoplay needs it
+      v.play().catch(() => {});
+    };
+    const rewind = () => {
+      if (v.readyState > 0) v.currentTime = 0;
+      play();
+    };
+    // Nudge to the nearest beat only, so the first shot always stays first.
+    const sync = () => {
+      v.playbackRate = RATE;
+      if (!ctx || !isPlaying() || v.readyState < 2) return;
+      const t = ctx.currentTime - startedAt - (ctx.outputLatency || 0);
+      const position = t < SONG.start ? t : SONG.start + mod(t - SONG.start, SONG.length);
+      const off = mod((position - SONG.firstBeat) * RATE - v.currentTime + VIDEO_BEAT / 2, VIDEO_BEAT) - VIDEO_BEAT / 2;
+      if (Math.abs(off) > 0.07 && v.duration) v.currentTime = mod(v.currentTime + off, v.duration);
+    };
+    const fade = (to: number, seconds: number) => {
+      if (!ctx || !gain) return;
+      gain.gain.cancelScheduledValues(ctx.currentTime);
+      gain.gain.setValueAtTime(gain.gain.value, ctx.currentTime);
+      gain.gain.linearRampToValueAtTime(to, ctx.currentTime + seconds);
+    };
+    const setup = () => {
+      if (ctx) return ctx;
+      ctx = new AudioContext();
+      gain = ctx.createGain();
+      gain.gain.value = 0;
+      gain.connect(ctx.destination);
+      ctx.onstatechange = paint;
+      return ctx;
+    };
+    const load = () => {
+      loading ??= fetch(SONG.src)
+        .then((r) => {
+          if (!r.ok) throw new Error(`song ${r.status}`);
+          return r.arrayBuffer();
+        })
+        .then((data) => setup().decodeAudioData(data))
+        .then((decoded) => {
+          buffer = decoded;
+        })
+        .catch(() => {
+          loading = null; // try again on the next tap
+        });
+      return loading;
+    };
+    const begin = () => {
+      if (gone || !ctx || !gain || !buffer || source || !wanted || ctx.state !== "running") return paint();
+      source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      source.loopStart = SONG.start;
+      source.loopEnd = SONG.start + SONG.length;
+      source.connect(gain);
+      source.start(0, SONG.start);
+      startedAt = ctx.currentTime - SONG.start;
+      rewind(); // song and video start together
+      fade(VOLUME, 1.2);
+      sync();
+      paint();
+    };
+    // Must run inside the tap itself, or phones keep the sound locked.
+    const unlock = () => {
+      const c = setup();
+      c.resume().then(begin, () => {});
+      load().then(begin);
+    };
+
+    toggle.current = () => {
+      // iPhone: play even when the ringer switch is on silent, he pressed the record on purpose
+      const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+      if (session) session.type = "playback";
+      if (isPlaying()) {
+        wanted = false;
+        fade(0, 0.25);
+        paint();
+        return;
+      }
+      wanted = true;
+      if (source && ctx) {
+        ctx.resume().then(() => {
+          fade(VOLUME, 0.4);
+          paint();
+        }, () => {});
+      } else unlock();
+    };
+
+    const onTap = (e: MouseEvent) => {
+      if (v.paused) play();
+      const target = e.target as Element;
+      if (target.closest("[data-music], a")) return;
+      if (wanted && !isPlaying()) unlock();
+    };
+    const onVisible = () => {
+      if (!document.hidden) rewind();
+      if (!source || !ctx) return;
+      if (document.hidden) {
+        ctx.suspend();
+        return;
+      }
+      source.stop();
+      source = null;
+      if (wanted) ctx.resume().then(begin, () => {});
+    };
+    const onPageShow = (e: PageTransitionEvent) => e.persisted && rewind();
+
+    play();
+    v.playbackRate = RATE;
+    v.addEventListener("loadeddata", sync);
+    // The song waits until the video can play, so the first shot shows up as fast as possible.
+    const preload = () => void load();
+    if (v.readyState > 2) preload();
+    else v.addEventListener("canplay", preload, { once: true });
+    const timer = setInterval(() => v.currentTime < 0.35 && sync(), 300);
+    document.addEventListener("click", onTap);
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      gone = true;
+      clearInterval(timer);
+      v.removeEventListener("loadeddata", sync);
+      v.removeEventListener("canplay", preload);
+      document.removeEventListener("click", onTap);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("pageshow", onPageShow);
+      ctx?.close();
+    };
+  }, [video]);
+
+  return { playing, toggle: () => toggle.current() };
+}
+
+// mohossy.com: a full-screen video of his life cut to the song, his name, the countdown and four icons
+// (his pick, "Option 10", 22 Dec 2026). Made for phones; one screen, no scrolling.
 export function LinkPage() {
   const { day, text } = useCountdown();
+  const video = useRef<HTMLVideoElement>(null);
+  const { playing, toggle } = useSong(video);
 
   return (
-    <div className="relative mx-auto flex min-h-[100svh] w-full max-w-[480px] flex-col overflow-hidden bg-[#111a2e] pb-[calc(env(safe-area-inset-bottom)+22px)] text-center [font-family:-apple-system,BlinkMacSystemFont,'Helvetica_Neue',Helvetica,Arial,sans-serif] text-white antialiased">
-      <div className="absolute inset-x-0 top-0 aspect-[1200/2847] [@media(max-height:640px)]:-top-[13vw]">
-        <Image src="/images/links/backdrop-night.jpg" alt="Mohossy above downtown Los Angeles at night" fill priority quality={90} sizes="(max-width: 480px) 100vw, 480px" />
-      </div>
+    <div className="relative mx-auto h-[100svh] w-full max-w-[480px] overflow-hidden bg-[#05080e] text-white antialiased [font-family:-apple-system,BlinkMacSystemFont,'Helvetica_Neue',Helvetica,Arial,sans-serif]">
+      <video ref={video} poster="/links/hype.jpg" autoPlay muted loop playsInline preload="auto" aria-hidden="true" tabIndex={-1} className="absolute inset-0 size-full object-cover">
+        <source src="/links/hype-1.hevc.mp4" type='video/mp4; codecs="hvc1"' />
+        <source src="/links/hype-1.mp4" type="video/mp4" />
+      </video>
+      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,transparent_48%,rgb(5_8_14/0.8)_100%)]" />
 
-      <div className="relative pt-[min(58vw,31svh,280px)] [@media(max-height:640px)]:pt-[27svh]">
-        <Image src="/images/links/profile.jpg" alt="Mohossy" width={88} height={88} quality={90} priority className="mx-auto mb-2.5 size-[88px] rounded-full border-2 border-white object-cover [@media(max-height:640px)]:mb-1.5 [@media(max-height:640px)]:size-[62px]" />
-        <h1 className={`${nameFont.className} text-[42px] leading-none tracking-[-0.015em] [@media(max-height:640px)]:text-[32px]`}>Mohossy</h1>
-        <p className="mt-1.5 text-[15px] leading-tight [@media(max-height:640px)]:mt-1">something massive happens in</p>
-        <div
-          role="timer"
-          aria-label={day === null ? "Countdown" : `${day} days`}
-          className="mt-1 h-[1em] select-none whitespace-nowrap text-[min(8.6vw,41px)] font-medium tabular-nums leading-none tracking-[-0.01em]"
-        >
-          <RollingText text={text} />
-        </div>
-      </div>
+      <button type="button" data-music onClick={toggle} aria-label={playing ? "Turn the music off" : "Turn the music on"} className="record absolute right-3.5 top-[calc(14px+env(safe-area-inset-top))] size-[50px] cursor-pointer touch-manipulation rounded-full" data-playing={playing}>
+        <span className="record-disc" />
+        <span className="record-shine" />
+        <span className="record-off">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4 9.5v5h3.5L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5" />
+          </svg>
+        </span>
+      </button>
 
-      <div className="relative mt-2.5 flex justify-center gap-3.5 [@media(max-height:640px)]:mt-1">
-        {LINKS.map(({ name, href, icon }) => (
-          <a key={name} href={href} aria-label={name} className="grid size-11 touch-manipulation place-items-center text-white! transition-transform duration-200 active:scale-90">
-            <svg viewBox="0 0 24 24" className="size-[27px] fill-current" fillRule="evenodd" aria-hidden="true">
-              <path d={icon} />
-            </svg>
-          </a>
-        ))}
+      <div className="absolute inset-x-0 bottom-0 px-[18px] pb-[calc(26px+env(safe-area-inset-bottom))] [@media(max-height:660px)]:pb-4">
+        <p className="flex items-baseline justify-between whitespace-nowrap text-[min(3.85vw,15px)] font-medium leading-tight tracking-[-0.01em]">
+          <span>something massive happens in</span>
+          <span role="timer" aria-label={day === null ? "Countdown" : `${day} days`} className="text-[min(4.35vw,17px)] font-semibold tabular-nums">
+            {text || "\u00a0"}
+          </span>
+        </p>
+        <h1 className="-ml-[0.05em] mb-3.5 mt-0.5 whitespace-nowrap text-[min(23.2vw,111px)] font-extrabold leading-none tracking-[-0.065em] [@media(max-height:660px)]:mb-2">Mohossy</h1>
+        <nav aria-label="Mohossy's accounts" className="-mx-1 flex justify-between">
+          {LINKS.map(({ name, href, icon }) => (
+            <a key={name} href={href} aria-label={name} className="grid h-[52px] w-14 touch-manipulation place-items-center text-white! transition-transform duration-200 active:scale-90">
+              <svg viewBox="0 0 24 24" className="size-[33px] fill-current" fillRule="evenodd" aria-hidden="true">
+                <path d={icon} />
+              </svg>
+            </a>
+          ))}
+        </nav>
       </div>
-
-      <nav aria-label="Mohossy's accounts" className="relative mt-auto flex flex-col gap-3 px-3.5 pt-2 [@media(max-height:640px)]:gap-2 [@media(max-height:640px)]:pt-1">
-        {LINKS.map(({ name, href }) => (
-          <a key={name} href={href} className="glass-pill relative flex h-[58px] touch-manipulation items-center justify-center rounded-full text-[16px] font-medium tracking-[-0.01em] text-white! [@media(max-height:640px)]:h-[48px]">
-            {name}
-          </a>
-        ))}
-      </nav>
     </div>
   );
 }

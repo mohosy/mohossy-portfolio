@@ -14,15 +14,15 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  // the photo runs up under the notch
+  // the video runs up under the notch
   viewportFit: "cover",
-  themeColor: "#1f2455",
+  themeColor: "#05080e",
   colorScheme: "dark",
 };
 
 export default function LinksPage() {
   return (
-    <main id="main-content" className="bg-[#111a2e]">
+    <main id="main-content" className="bg-[#05080e]">
       <LinkPage />
     </main>
   );
