@@ -12,7 +12,6 @@ const LINKS = [
   },
   {
     name: "TikTok",
-    hidden: true, // his TikTok isn't ready yet (22 Dec 2026); delete this line to show the icon again
     href: "https://www.tiktok.com/@mohossy",
     icon: "M16.600 2h-3.400v13.400a2.800 2.800 0 1 1-2.800-2.800c.300 0 .600 0 .800.100V9.200a6.300 6.300 0 1 0 5.400 6.200V8.600a7.700 7.700 0 0 0 4.400 1.400V6.600a4.400 4.400 0 0 1-4.400-4.600Z",
   },
@@ -354,7 +353,7 @@ export function LinkPage() {
           ))}
         </div>
         <nav data-part="links" aria-label="Mohossy's accounts" className="-mx-1 flex justify-between">
-          {LINKS.filter((link) => !link.hidden).map(({ name, href, icon }) => (
+          {LINKS.map(({ name, href, icon }) => (
             <a key={name} href={href} aria-label={name} className="grid h-[52px] w-14 touch-manipulation place-items-center text-white! transition-transform duration-200 active:scale-90">
               <svg viewBox="0 0 24 24" className="size-[33px] fill-current" fillRule="evenodd" aria-hidden="true">
                 <path d={icon} />
