@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { LinkOpening } from "@/components/link-opening";
 import { useCountdown } from "@/components/simple-countdown";
 
 const LINKS = [
@@ -36,6 +37,7 @@ const LONG_SONG = "/links/borderline-long.m4a";
 const inApp = (ua: string) =>
   /Instagram|FBAN|FBAV|Barcelona|musical_ly|Bytedance|TikTok|Snapchat/i.test(ua) || (/iPhone|iPad|iPod/.test(ua) && !/Safari\//.test(ua));
 const VIDEO_BEAT = 2 / 3;
+const LEAD = 2; // seconds of video before its first beat; they play under the opening. The song starts after them.
 const RATE = VIDEO_BEAT / SONG.beat;
 const VOLUME = 0.75;
 const mod = (a: number, b: number) => ((a % b) + b) % b;
@@ -78,7 +80,7 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
       v.play().catch(() => {});
     };
     const rewind = () => {
-      if (v.readyState > 0) v.currentTime = 0;
+      if (v.readyState > 0) v.currentTime = LEAD;
       play();
     };
     // Nudge to the nearest beat only, so the first shot always stays first.
@@ -271,22 +273,35 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
   return { sound, toggle: () => toggle.current() };
 }
 
-// mohossy.com: a full-screen video of his life cut to the song, his name, the countdown and his links
-// (his pick, "Option 10", 22 Dec 2026). Made for phones; one screen, no scrolling.
+const UNITS = [
+  ["d", "days"],
+  ["h", "hours"],
+  ["m", "min"],
+  ["s", "sec"],
+];
+
+// mohossy.com: a full-screen video of his life cut to the song, the countdown, his name and his links
+// (his picks, "Option 10" and opening 11, 22 Dec 2026). Made for phones; one screen, no scrolling.
+// The data-part names are what the opening moves.
 export function LinkPage() {
   const { day, text } = useCountdown();
+  const page = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const { sound, toggle } = useSong(video);
+  const [opening, setOpening] = useState(true);
+  const time = text.split(":");
 
   return (
-    <div className="relative mx-auto h-[100svh] w-full max-w-[480px] overflow-hidden bg-[#05080e] text-white antialiased [font-family:-apple-system,BlinkMacSystemFont,'Helvetica_Neue',Helvetica,Arial,sans-serif]">
-      <video ref={video} poster="/links/hype-2.jpg" autoPlay muted loop playsInline preload="auto" aria-hidden="true" tabIndex={-1} className="absolute inset-0 size-full object-cover">
-        <source src="/links/hype-2.hevc.mp4" type='video/mp4; codecs="hvc1"' />
-        <source src="/links/hype-2.mp4" type="video/mp4" />
+    <div ref={page} className="relative mx-auto h-[100svh] w-full max-w-[480px] overflow-hidden bg-[#05080e] text-white antialiased [font-family:-apple-system,BlinkMacSystemFont,'Helvetica_Neue',Helvetica,Arial,sans-serif]">
+      <video ref={video} poster="/links/hype-4.jpg" autoPlay muted loop playsInline preload="auto" aria-hidden="true" tabIndex={-1} className="absolute inset-0 size-full object-cover">
+        <source src="/links/hype-4.hevc.mp4" type='video/mp4; codecs="hvc1"' />
+        <source src="/links/hype-4.mp4" type="video/mp4" />
       </video>
-      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,transparent_48%,rgb(5_8_14/0.8)_100%)]" />
+      <div data-part="shade" className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgb(5_8_14/0.24),transparent_17%,transparent_46%,rgb(5_8_14/0.84)_100%)]" />
 
-      <button type="button" data-music onClick={toggle} aria-label={sound === "on" ? "Turn the music off" : sound === "stuck" ? "Open in Safari for the music" : "Turn the music on"} className="record absolute right-3.5 top-[calc(14px+env(safe-area-inset-top))] size-[50px] cursor-pointer touch-manipulation rounded-full" data-playing={sound === "on"}>
+      <h1 data-part="name" className="pointer-events-none absolute left-[17px] top-[calc(19px+env(safe-area-inset-top))] text-[31px] font-extrabold leading-tight tracking-[-0.055em]">Mohossy</h1>
+
+      <button type="button" data-part="music" data-music onClick={toggle} aria-label={sound === "on" ? "Turn the music off" : sound === "stuck" ? "Open in Safari for the music" : "Turn the music on"} className="record absolute right-3.5 top-[calc(14px+env(safe-area-inset-top))] size-[50px] cursor-pointer touch-manipulation rounded-full" data-playing={sound === "on"}>
         <span className={`absolute right-[58px] top-1/2 -translate-y-1/2 whitespace-nowrap rounded-full bg-white px-3 py-1.5 text-[13px] font-semibold leading-none text-[#111] transition-opacity duration-300 ${sound === "on" ? "pointer-events-none opacity-0" : "opacity-100"}`} aria-hidden="true">
           {sound === "stuck" ? "open in Safari" : "tap for sound"}
         </span>
@@ -300,14 +315,19 @@ export function LinkPage() {
       </button>
 
       <div className="absolute inset-x-0 bottom-0 px-[18px] pb-[calc(26px+env(safe-area-inset-bottom))] [@media(max-height:660px)]:pb-4">
-        <p className="flex items-baseline justify-between whitespace-nowrap text-[min(3.85vw,15px)] font-medium leading-tight tracking-[-0.01em]">
-          <span>something massive happens in</span>
-          <span role="timer" aria-label={day === null ? "Countdown" : `${day} days`} className="text-[min(4.35vw,17px)] font-semibold tabular-nums">
-            {text || "\u00a0"}
-          </span>
-        </p>
-        <h1 className="-ml-[0.05em] mb-3.5 mt-0.5 whitespace-nowrap text-[min(23.2vw,111px)] font-extrabold leading-none tracking-[-0.065em] [@media(max-height:660px)]:mb-2">Mohossy</h1>
-        <nav aria-label="Mohossy's accounts" className="-mx-1 flex justify-between">
+        <p data-part="say" className="-ml-[0.03em] w-max whitespace-nowrap text-[min(6.75vw,32.4px)] font-bold leading-[1.2] tracking-[-0.03em]">something massive happens in</p>
+        <div role="timer" aria-label={day === null ? "Countdown" : `${day} days`} className="mb-3 mt-[3px] flex justify-between text-[min(14.6vw,70px)] font-extrabold leading-none tracking-[-0.05em] tabular-nums [@media(max-height:660px)]:mb-1.5">
+          {UNITS.map(([unit, name], i) => (
+            <Fragment key={unit}>
+              {i > 0 && <span data-part="small" className="block -translate-y-[0.06em]">:</span>}
+              <span className="block">
+                <span data-part={unit} className="-ml-[0.05em] block w-max">{time[i] || "\u00a0"}</span>
+                <span data-part="small" className="mt-px block text-[13px] font-semibold leading-[1.3] tracking-[-0.01em]">{name}</span>
+              </span>
+            </Fragment>
+          ))}
+        </div>
+        <nav data-part="links" aria-label="Mohossy's accounts" className="-mx-1 flex justify-between">
           {LINKS.filter((link) => !link.hidden).map(({ name, href, icon }) => (
             <a key={name} href={href} aria-label={name} className="grid h-[52px] w-14 touch-manipulation place-items-center text-white! transition-transform duration-200 active:scale-90">
               <svg viewBox="0 0 24 24" className="size-[33px] fill-current" fillRule="evenodd" aria-hidden="true">
@@ -317,6 +337,8 @@ export function LinkPage() {
           ))}
         </nav>
       </div>
+
+      {opening && <LinkOpening day={day} page={page} video={video} onDone={() => setOpening(false)} />}
     </div>
   );
 }

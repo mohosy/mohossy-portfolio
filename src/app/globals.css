@@ -1357,6 +1357,17 @@ a {
   }
 }
 
+/* mohossy.com: the white opening covers the page from the first paint; if its script never runs, it goes away */
+.link-opening {
+  animation: link-opening-gone 1ms 8s forwards;
+}
+
+@keyframes link-opening-gone {
+  to {
+    visibility: hidden;
+  }
+}
+
 /* mohossy.com: the spinning record that turns the music on and off, with the song's cover as its label */
 .record-disc,
 .record-disc::before,
