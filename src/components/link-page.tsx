@@ -11,6 +11,7 @@ const LINKS = [
   },
   {
     name: "TikTok",
+    hidden: true, // his TikTok isn't ready yet (22 Dec 2026); delete this line to show the icon again
     href: "https://www.tiktok.com/@mohossy",
     icon: "M16.600 2h-3.400v13.400a2.800 2.800 0 1 1-2.800-2.800c.300 0 .600 0 .800.100V9.200a6.300 6.300 0 1 0 5.400 6.200V8.600a7.700 7.700 0 0 0 4.400 1.400V6.600a4.400 4.400 0 0 1-4.400-4.600Z",
   },
@@ -34,9 +35,10 @@ const RATE = VIDEO_BEAT / SONG.beat;
 const VOLUME = 0.75;
 const mod = (a: number, b: number) => ((a % b) + b) % b;
 
-// Plays the song (browsers only allow it after the first tap) and keeps the video on its beat.
+// The music is on by default: it starts by itself where the browser allows that, otherwise with the first
+// touch anywhere (iPhones never allow sound before a touch). It also keeps the video on the song's beat.
 function useSong(video: React.RefObject<HTMLVideoElement | null>) {
-  const [playing, setPlaying] = useState(false);
+  const [on, setOn] = useState(true);
   const toggle = useRef<() => void>(() => {});
 
   useEffect(() => {
@@ -52,7 +54,7 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
     let gone = false;
 
     const isPlaying = () => Boolean(source && wanted && ctx?.state === "running");
-    const paint = () => !gone && setPlaying(isPlaying());
+    const paint = () => !gone && setOn(wanted);
 
     const play = () => {
       v.muted = true; // React leaves the attribute out, and autoplay needs it
@@ -83,7 +85,7 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
       gain = ctx.createGain();
       gain.gain.value = 0;
       gain.connect(ctx.destination);
-      ctx.onstatechange = paint;
+      ctx.onstatechange = () => begin();
       return ctx;
     };
     const load = () => {
@@ -102,7 +104,7 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
       return loading;
     };
     const begin = () => {
-      if (gone || !ctx || !gain || !buffer || source || !wanted || ctx.state !== "running") return paint();
+      if (gone || !ctx || !gain || !buffer || source || !wanted || ctx.state !== "running") return;
       source = ctx.createBufferSource();
       source.buffer = buffer;
       source.loop = true;
@@ -114,19 +116,18 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
       rewind(); // song and video start together
       fade(VOLUME, 1.2);
       sync();
-      paint();
     };
     // Must run inside the tap itself, or phones keep the sound locked.
     const unlock = () => {
+      // iPhone: play even when the ringer switch is on silent
+      const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+      if (session) session.type = "playback";
       const c = setup();
       c.resume().then(begin, () => {});
       load().then(begin);
     };
 
     toggle.current = () => {
-      // iPhone: play even when the ringer switch is on silent, he pressed the record on purpose
-      const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
-      if (session) session.type = "playback";
       if (isPlaying()) {
         wanted = false;
         fade(0, 0.25);
@@ -134,15 +135,12 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
         return;
       }
       wanted = true;
-      if (source && ctx) {
-        ctx.resume().then(() => {
-          fade(VOLUME, 0.4);
-          paint();
-        }, () => {});
-      } else unlock();
+      paint();
+      if (source && ctx) ctx.resume().then(() => fade(VOLUME, 0.4), () => {});
+      else unlock();
     };
 
-    const onTap = (e: MouseEvent) => {
+    const onTap = (e: Event) => {
       if (v.paused) play();
       const target = e.target as Element;
       if (target.closest("[data-music], a")) return;
@@ -165,11 +163,12 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
     v.playbackRate = RATE;
     v.addEventListener("loadeddata", sync);
     // The song waits until the video can play, so the first shot shows up as fast as possible.
-    const preload = () => void load();
+    const preload = () => void load().then(begin);
     if (v.readyState > 2) preload();
     else v.addEventListener("canplay", preload, { once: true });
     const timer = setInterval(() => v.currentTime < 0.35 && sync(), 300);
     document.addEventListener("click", onTap);
+    document.addEventListener("touchend", onTap, { passive: true });
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("pageshow", onPageShow);
     return () => {
@@ -178,31 +177,32 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
       v.removeEventListener("loadeddata", sync);
       v.removeEventListener("canplay", preload);
       document.removeEventListener("click", onTap);
+      document.removeEventListener("touchend", onTap);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("pageshow", onPageShow);
       ctx?.close();
     };
   }, [video]);
 
-  return { playing, toggle: () => toggle.current() };
+  return { on, toggle: () => toggle.current() };
 }
 
-// mohossy.com: a full-screen video of his life cut to the song, his name, the countdown and four icons
+// mohossy.com: a full-screen video of his life cut to the song, his name, the countdown and his links
 // (his pick, "Option 10", 22 Dec 2026). Made for phones; one screen, no scrolling.
 export function LinkPage() {
   const { day, text } = useCountdown();
   const video = useRef<HTMLVideoElement>(null);
-  const { playing, toggle } = useSong(video);
+  const { on, toggle } = useSong(video);
 
   return (
     <div className="relative mx-auto h-[100svh] w-full max-w-[480px] overflow-hidden bg-[#05080e] text-white antialiased [font-family:-apple-system,BlinkMacSystemFont,'Helvetica_Neue',Helvetica,Arial,sans-serif]">
-      <video ref={video} poster="/links/hype.jpg" autoPlay muted loop playsInline preload="auto" aria-hidden="true" tabIndex={-1} className="absolute inset-0 size-full object-cover">
-        <source src="/links/hype-1.hevc.mp4" type='video/mp4; codecs="hvc1"' />
-        <source src="/links/hype-1.mp4" type="video/mp4" />
+      <video ref={video} poster="/links/hype-2.jpg" autoPlay muted loop playsInline preload="auto" aria-hidden="true" tabIndex={-1} className="absolute inset-0 size-full object-cover">
+        <source src="/links/hype-2.hevc.mp4" type='video/mp4; codecs="hvc1"' />
+        <source src="/links/hype-2.mp4" type="video/mp4" />
       </video>
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,transparent_48%,rgb(5_8_14/0.8)_100%)]" />
 
-      <button type="button" data-music onClick={toggle} aria-label={playing ? "Turn the music off" : "Turn the music on"} className="record absolute right-3.5 top-[calc(14px+env(safe-area-inset-top))] size-[50px] cursor-pointer touch-manipulation rounded-full" data-playing={playing}>
+      <button type="button" data-music onClick={toggle} aria-label={on ? "Turn the music off" : "Turn the music on"} className="record absolute right-3.5 top-[calc(14px+env(safe-area-inset-top))] size-[50px] cursor-pointer touch-manipulation rounded-full" data-playing={on}>
         <span className="record-disc" />
         <span className="record-shine" />
         <span className="record-off">
@@ -221,7 +221,7 @@ export function LinkPage() {
         </p>
         <h1 className="-ml-[0.05em] mb-3.5 mt-0.5 whitespace-nowrap text-[min(23.2vw,111px)] font-extrabold leading-none tracking-[-0.065em] [@media(max-height:660px)]:mb-2">Mohossy</h1>
         <nav aria-label="Mohossy's accounts" className="-mx-1 flex justify-between">
-          {LINKS.map(({ name, href, icon }) => (
+          {LINKS.filter((link) => !link.hidden).map(({ name, href, icon }) => (
             <a key={name} href={href} aria-label={name} className="grid h-[52px] w-14 touch-manipulation place-items-center text-white! transition-transform duration-200 active:scale-90">
               <svg viewBox="0 0 24 24" className="size-[33px] fill-current" fillRule="evenodd" aria-hidden="true">
                 <path d={icon} />
