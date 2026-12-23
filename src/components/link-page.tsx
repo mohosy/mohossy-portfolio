@@ -65,6 +65,7 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
     let gone = false;
     let madeAt = 0;
     let giveUp: ReturnType<typeof setTimeout>;
+    let fresh = false; // the in-app player was just started: song and video start together once
 
     const player = inApp(navigator.userAgent) ? new Audio() : null;
     const isPlaying = () => (player ? wanted && !player.paused && player.readyState > 2 : Boolean(source && wanted && ctx?.state === "running"));
@@ -83,14 +84,35 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
       if (v.readyState > 0) v.currentTime = LEAD;
       play();
     };
-    // Nudge to the nearest beat only, so the first shot always stays first.
+    // Drift back onto the nearest beat by playing a little faster or slower. Never by jumping: on a phone a jump at the
+    // restart is still loading when the next check comes, and the video hangs on its first clip while the song goes on.
+    const setRate = (rate: number) => {
+      if (Math.abs(v.playbackRate - rate) > 0.001) v.playbackRate = rate;
+    };
     const sync = () => {
-      v.playbackRate = RATE;
-      if (!isPlaying() || v.readyState < 2) return;
+      if (!isPlaying() || v.readyState < 2 || v.seeking) return setRate(RATE);
       const t = player ? SONG.start + player.currentTime : ctx ? ctx.currentTime - startedAt - (ctx.outputLatency || 0) : 0;
       const position = t < SONG.start ? t : SONG.start + mod(t - SONG.start, SONG.length);
       const off = mod((position - SONG.firstBeat) * RATE - v.currentTime + VIDEO_BEAT / 2, VIDEO_BEAT) - VIDEO_BEAT / 2;
-      if (Math.abs(off) > 0.07 && v.duration) v.currentTime = mod(v.currentTime + off, v.duration);
+      const correcting = Math.abs(v.playbackRate - RATE) > 0.001;
+      setRate(Math.abs(off) > (correcting ? 0.03 : 0.07) ? RATE * (off > 0 ? 1.1 : 0.9) : RATE);
+    };
+    // The video must always be moving: start it again if the phone paused, ended or dropped it.
+    let seenAt = -1;
+    let stillFor = 0;
+    const keepGoing = () => {
+      if (document.hidden) return;
+      if (v.ended) v.currentTime = 0;
+      if (v.paused || v.ended) play();
+      stillFor = v.currentTime === seenAt ? stillFor + 1 : 0;
+      seenAt = v.currentTime;
+      if (stillFor === 8 && !v.paused && v.readyState > 2) v.currentTime = mod(v.currentTime + 0.05, v.duration || 1); // 2 s frozen with the video there: wake the decoder
+      if (stillFor >= 32 && !v.paused && !(v.networkState === v.NETWORK_LOADING && v.readyState < 3)) {
+        stillFor = 0; // 8 s frozen and not just a slow download: load it again
+        v.load();
+        play();
+      }
+      sync();
     };
     const fade = (to: number, seconds: number) => {
       if (!ctx || !gain) return;
@@ -125,6 +147,7 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
     const startPlayer = () => {
       if (!player) return;
       if (!player.src) player.src = LONG_SONG;
+      fresh = true;
       player.play().catch((e: DOMException) => {
         if (!wanted || e.name === "AbortError") return;
         show(e.name === "NotAllowedError" && /iPhone|iPad|iPod/.test(navigator.userAgent) ? "stuck" : "off");
@@ -230,7 +253,8 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
       player.preload = "auto";
       player.addEventListener("playing", () => {
         if (gone || !wanted) return player.pause();
-        if (player.currentTime < 0.5) rewind(); // song and video start together
+        if (fresh && player.currentTime < 0.5) rewind();
+        fresh = false;
         sync();
       });
     }
@@ -249,7 +273,8 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
     if (v.readyState > 2) preload();
     else v.addEventListener("canplay", preload, { once: true });
     const late = setTimeout(preload, 2500); // low power mode can hold the video back
-    const timer = setInterval(() => v.currentTime < 0.35 && sync(), 300);
+    v.addEventListener("ended", keepGoing);
+    const timer = setInterval(keepGoing, 250);
     document.addEventListener("click", onTap);
     document.addEventListener("touchend", onTap, { passive: true });
     document.addEventListener("visibilitychange", onVisible);
@@ -260,6 +285,7 @@ function useSong(video: React.RefObject<HTMLVideoElement | null>) {
       clearTimeout(giveUp);
       clearTimeout(late);
       v.removeEventListener("loadeddata", sync);
+      v.removeEventListener("ended", keepGoing);
       v.removeEventListener("canplay", preload);
       document.removeEventListener("click", onTap);
       document.removeEventListener("touchend", onTap);
@@ -293,9 +319,9 @@ export function LinkPage() {
 
   return (
     <div ref={page} className="relative mx-auto h-[100svh] w-full max-w-[480px] overflow-hidden bg-[#05080e] text-white antialiased [font-family:-apple-system,BlinkMacSystemFont,'Helvetica_Neue',Helvetica,Arial,sans-serif]">
-      <video ref={video} poster="/links/hype-4.jpg" autoPlay muted loop playsInline preload="auto" aria-hidden="true" tabIndex={-1} className="absolute inset-0 size-full object-cover">
-        <source src="/links/hype-4.hevc.mp4" type='video/mp4; codecs="hvc1"' />
-        <source src="/links/hype-4.mp4" type="video/mp4" />
+      <video ref={video} poster="/links/hype-5.jpg" autoPlay muted loop playsInline preload="auto" aria-hidden="true" tabIndex={-1} className="absolute inset-0 size-full object-cover">
+        <source src="/links/hype-5.hevc.mp4" type='video/mp4; codecs="hvc1"' />
+        <source src="/links/hype-5.mp4" type="video/mp4" />
       </video>
       <div data-part="shade" className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgb(5_8_14/0.24),transparent_17%,transparent_46%,rgb(5_8_14/0.84)_100%)]" />
 
